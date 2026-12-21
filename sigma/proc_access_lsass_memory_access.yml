@@ -1,0 +1,40 @@
+title: Suspicious Process Access to LSASS Memory
+id: 6f1c2a4e-8b3d-4c7a-9e21-5d0f8a7b1c02
+status: experimental
+description: Detects non-system processes opening the LSASS process with access rights commonly used to read process memory (PROCESS_VM_READ), which can indicate credential dumping. Review the source process, its signer and its parent.
+references:
+    - https://attack.mitre.org/techniques/T1003/001/
+    - https://learn.microsoft.com/sysinternals/downloads/sysmon
+author: Cyber Simplified
+date: 2026-12-21
+tags:
+    - attack.credential-access
+    - attack.t1003.001
+logsource:
+    category: process_access
+    product: windows
+detection:
+    selection:
+        TargetImage|endswith: 'lsass.exe'
+        GrantedAccess|contains:
+            - '0x1010'
+            - '0x1410'
+            - '0x1438'
+            - '0x143a'
+            - '0x1f0fff'
+            - '0x1f1fff'
+            - '0x1f2fff'
+            - '0x1f3fff'
+    filter_known_sources:
+        SourceImage|startswith:
+            - 'C:WindowsSystem32'
+            - 'C:WindowsSysWOW64'
+            - 'C:Program FilesWindows Defender'
+            - 'C:ProgramDataMicrosoftWindows Defender'
+    filter_system:
+        SourceImage: 'C:Windowssystem32lsass.exe'
+    condition: selection and not filter_known_sources and not filter_system
+falsepositives:
+    - Security, EDR, backup or monitoring products installed outside the filtered paths
+    - Administrative debugging or troubleshooting tools
+level: high

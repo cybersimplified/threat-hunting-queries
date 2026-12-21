@@ -1,0 +1,26 @@
+// Title: MFA, Conditional Access or security defaults weakened (Microsoft Entra ID)
+// Description: Lists audit events that disable or weaken authentication protections: Conditional Access
+//              policy deletion or disabling, per-user MFA changes, and security defaults being turned off.
+//              Correlate with the administrator who made the change and recent risky sign-ins.
+// MITRE ATT&CK: TA0005 Defense Evasion, TA0003 Persistence, T1556 Modify Authentication Process
+// Data source: AuditLogs (Microsoft Entra ID audit logs)
+// Severity: High
+// Status: Experimental
+let watchedOperations = dynamic([
+    "Delete conditional access policy",
+    "Update conditional access policy",
+    "Disable Strong Authentication",
+    "Update per-user multifactor authentication state",
+    "Update security defaults"
+]);
+AuditLogs
+| where TimeGenerated > ago(30d)
+| where OperationName in (watchedOperations)
+| extend Actor = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName))
+| extend ActorIP = tostring(InitiatedBy.user.ipAddress)
+| extend TargetName = tostring(TargetResources[0].displayName)
+| extend Changes = tostring(TargetResources[0].modifiedProperties)
+| where OperationName != "Update conditional access policy"
+    or Changes has "disabled" or Changes has '"state"'
+| project TimeGenerated, OperationName, Result, Actor, ActorIP, TargetName, Changes, CorrelationId
+| sort by TimeGenerated desc

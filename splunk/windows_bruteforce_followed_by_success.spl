@@ -1,0 +1,25 @@
+/*
+Title: Brute-force logon failures followed by a successful logon
+Description: Finds Windows accounts with 10 or more failed logons (Event ID 4625) followed by a
+             successful logon (Event ID 4624) from the same source address within the same 30-minute
+             window. Adjust the index, threshold and sourcetype to your environment.
+MITRE ATT&CK: TA0006 Credential Access, T1110 Brute Force
+Data source: Windows Security event log
+Severity: High
+Status: Experimental
+*/
+index=wineventlog sourcetype="WinEventLog:Security" (EventCode=4625 OR EventCode=4624)
+| eval Outcome=if(EventCode=4625, "failure", "success")
+| eval Account=lower(coalesce(TargetUserName, Account_Name))
+| eval SourceIP=coalesce(IpAddress, Source_Network_Address)
+| where isnotnull(Account) AND isnotnull(SourceIP) AND SourceIP!="-" AND SourceIP!="127.0.0.1"
+| bin _time span=30m
+| stats count(eval(Outcome="failure")) AS Failures
+        count(eval(Outcome="success")) AS Successes
+        min(eval(if(Outcome="failure", _time, null()))) AS FirstFailure
+        max(eval(if(Outcome="success", _time, null()))) AS LastSuccess
+        values(LogonType) AS LogonTypes
+        by _time, Account, SourceIP, dest
+| where Failures >= 10 AND Successes >= 1 AND LastSuccess >= FirstFailure
+| convert ctime(FirstFailure) ctime(LastSuccess)
+| sort - Failures

@@ -1,0 +1,30 @@
+// Title: OAuth application consent to high-risk Microsoft Graph permissions
+// Description: Finds "Consent to application" audit events where the consented delegated or application
+//              permissions include scopes commonly abused by illicit consent grant attacks
+//              (mail, files, directory and offline access).
+// MITRE ATT&CK: TA0003 Persistence, T1528 Steal Application Access Token
+// Data source: AuditLogs (Microsoft Entra ID audit logs)
+// Severity: High
+// Status: Experimental
+let riskyScopes = dynamic(["Mail.Read", "Mail.ReadWrite", "Mail.Send", "Files.Read.All",
+                           "Files.ReadWrite.All", "offline_access", "Directory.ReadWrite.All",
+                           "full_access_as_user", "EWS.AccessAsUser.All", "Sites.FullControl.All"]);
+AuditLogs
+| where TimeGenerated > ago(14d)
+| where OperationName == "Consent to application"
+| extend ConsentingUser = tostring(InitiatedBy.user.userPrincipalName)
+| extend ConsentingIP = tostring(InitiatedBy.user.ipAddress)
+| mv-expand Target = TargetResources
+| extend AppName = tostring(Target.displayName)
+| extend AppId = tostring(Target.id)
+| mv-expand ModifiedProperty = Target.modifiedProperties
+| extend PropName = tostring(ModifiedProperty.displayName)
+| extend NewValue = tostring(ModifiedProperty.newValue)
+| where PropName == "ConsentContext.IsAdminConsent" or NewValue has "Scope:"
+| extend IsAdminConsent = iff(PropName == "ConsentContext.IsAdminConsent", NewValue, "")
+| extend MatchedScopes = set_intersect(riskyScopes, split(extract(@"Scope:s*([^,]*)", 1, NewValue), " "))
+| summarize Scopes = make_set(NewValue), AdminConsent = make_set(IsAdminConsent),
+            Matched = make_set(MatchedScopes) by TimeGenerated, ConsentingUser, ConsentingIP, AppName, AppId, CorrelationId
+| where array_length(Matched) > 0
+| project TimeGenerated, ConsentingUser, ConsentingIP, AppName, AppId, Matched, AdminConsent, Scopes, CorrelationId
+| sort by TimeGenerated desc

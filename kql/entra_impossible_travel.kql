@@ -1,0 +1,29 @@
+// Title: Possible impossible travel sign-ins (Microsoft Entra ID)
+// Description: Flags a successful interactive sign-in from a different country than the same user's
+//              previous successful sign-in when the two sign-ins are less than 3 hours apart.
+//              Review VPN, corporate proxy and mobile carrier egress before treating as malicious.
+// MITRE ATT&CK: TA0001 Initial Access, T1078 Valid Accounts
+// Data source: SigninLogs (Microsoft Entra ID sign-in logs in Microsoft Sentinel / Log Analytics)
+// Severity: Medium
+// Status: Experimental - tune thresholds for your environment
+let lookback = 7d;
+let maxGap = 3h;
+SigninLogs
+| where TimeGenerated > ago(lookback)
+| where ResultType == 0
+| extend Country = tostring(LocationDetails.countryOrRegion)
+| where isnotempty(Country) and isnotempty(UserPrincipalName)
+| project TimeGenerated, UserPrincipalName, Country, City = tostring(LocationDetails.city),
+          IPAddress, AppDisplayName, ClientAppUsed, ConditionalAccessStatus
+| sort by UserPrincipalName asc, TimeGenerated asc
+| serialize
+| extend PrevUser = prev(UserPrincipalName), PrevCountry = prev(Country),
+         PrevTime = prev(TimeGenerated), PrevIP = prev(IPAddress), PrevCity = prev(City)
+| where UserPrincipalName == PrevUser
+| where Country != PrevCountry
+| where TimeGenerated - PrevTime < maxGap
+| project TimeGenerated, UserPrincipalName, PreviousCountry = PrevCountry, PreviousCity = PrevCity,
+          PreviousIP = PrevIP, PreviousTime = PrevTime, NewCountry = Country, NewCity = City,
+          IPAddress, GapMinutes = datetime_diff('minute', TimeGenerated, PrevTime),
+          AppDisplayName, ClientAppUsed, ConditionalAccessStatus
+| sort by TimeGenerated desc

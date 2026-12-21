@@ -1,0 +1,18 @@
+/*
+Title: Suspicious scheduled task creation
+Description: Lists scheduled task creation events (Security Event ID 4698, or Sysmon Event ID 1 for
+             schtasks.exe /create) where the task action references script interpreters, encoded
+             PowerShell, download utilities or user-writable paths such as Temp, AppData or ProgramData.
+MITRE ATT&CK: TA0003 Persistence, TA0004 Privilege Escalation, T1053.005 Scheduled Task
+Data source: Windows Security event log (4698) and Sysmon process creation (Event ID 1)
+Severity: Medium
+Status: Experimental
+*/
+index=wineventlog ((sourcetype="WinEventLog:Security" EventCode=4698) OR (sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1 Image="*\\schtasks.exe"))
+| eval TaskContent=coalesce(Task_Content, CommandLine, Message)
+| eval TaskContentLower=lower(TaskContent)
+| eval SuspiciousAction=if(match(TaskContentLower, "(powershell|pwsh|-enc|encodedcommand|cmd\\.exe /c|wscript|cscript|mshta|rundll32|regsvr32|certutil|bitsadmin|\\\\temp\\\\|\\\\appdata\\\\|\\\\programdata\\\\|\\\\users\\\\public\\\\|http://|https://)"), "yes", "no")
+| where SuspiciousAction="yes"
+| eval Actor=coalesce(SubjectUserName, User)
+| table _time, dest, Actor, EventCode, Task_Name, TaskContent
+| sort - _time

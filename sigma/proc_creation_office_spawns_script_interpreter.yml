@@ -1,0 +1,39 @@
+title: Microsoft Office Application Spawns Script Interpreter or LOLBin
+id: 6f1c2a4e-8b3d-4c7a-9e21-5d0f8a7b1c04
+status: experimental
+description: Detects Word, Excel, PowerPoint or Outlook starting a script interpreter or living-off-the-land binary, a common pattern in malicious document and phishing payload execution.
+references:
+    - https://attack.mitre.org/techniques/T1566/001/
+    - https://attack.mitre.org/techniques/T1204/002/
+author: Cyber Simplified
+date: 2026-12-21
+tags:
+    - attack.initial-access
+    - attack.execution
+    - attack.t1566.001
+    - attack.t1204.002
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_parent:
+        ParentImage|endswith:
+            - 'WINWORD.EXE'
+            - 'EXCEL.EXE'
+            - 'POWERPNT.EXE'
+            - 'OUTLOOK.EXE'
+    selection_child:
+        Image|endswith:
+            - 'powershell.exe'
+            - 'pwsh.exe'
+            - 'cmd.exe'
+            - 'wscript.exe'
+            - 'cscript.exe'
+            - 'mshta.exe'
+            - 'undll32.exe'
+            - 'egsvr32.exe'
+            - 'certutil.exe'
+    condition: selection_parent and selection_child
+falsepositives:
+    - Office add-ins or macros used by internal business processes (baseline by document and host)
+level: high
