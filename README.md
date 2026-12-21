@@ -49,3 +49,13 @@ Released under the MIT License. See [LICENSE](LICENSE).
 ## Disclaimer
 
 These rules are provided for defensive security and education, "as is", without warranty. Always validate detections in your own environment.
+
+## Support & Tips
+
+If this open-source work is useful to you, you can support it:
+
+- GitHub Sponsors: https://github.com/sponsors/cybersimplified
+- Buy Me a Coffee: https://buymeacoffee.com/nullnoob
+- Base / ETH (USDC / ETH) tips: `0x2F302eF0f38771854b1519b580d50a0437775809` (`npbar.cb.id`) — please double-check the network before sending (intended for **Base**).
+
+Thank you for the support!
