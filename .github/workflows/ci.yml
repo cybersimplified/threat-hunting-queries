@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install validators
+        run: python -m pip install --disable-pip-version-check pyyaml yara-python
+
+      - name: Validate Sigma rules (YAML syntax and required fields)
+        run: |
+          python - <<'PY'
+          import glob, sys, uuid, yaml
+          required = ["title", "id", "logsource", "detection"]
+          files = sorted(glob.glob("sigma/*.yml") + glob.glob("sigma/*.yaml"))
+          if not files:
+              sys.exit("no Sigma rules found")
+          errors = []
+          for f in files:
+              try:
+                  docs = [d for d in yaml.safe_load_all(open(f, encoding="utf-8")) if d is not None]
+              except yaml.YAMLError as e:
+                  errors.append(f"{f}: YAML error: {e}")
+                  continue
+              for d in docs:
+                  if not isinstance(d, dict):
+                      errors.append(f"{f}: rule is not a mapping")
+                      continue
+                  for k in required:
+                      if k not in d:
+                          errors.append(f"{f}: missing '{k}'")
+                  if "id" in d:
+                      try:
+                          uuid.UUID(str(d["id"]))
+                      except ValueError:
+                          errors.append(f"{f}: id is not a UUID")
+                  det = d.get("detection")
+                  if isinstance(det, dict) and "condition" not in det:
+                      errors.append(f"{f}: detection has no 'condition'")
+              print(f"ok  {f}")
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
+          print(f"{len(files)} Sigma rules valid")
+          PY
+
+      - name: Compile YARA rules
+        run: |
+          python - <<'PY'
+          import glob, sys, yara
+          files = sorted(glob.glob("yara/*.yar") + glob.glob("yara/*.yara"))
+          if not files:
+              sys.exit("no YARA rules found")
+          for f in files:
+              yara.compile(filepath=f)
+              print(f"ok  {f}")
+          print(f"{len(files)} YARA files compiled")
+          PY
+
+      - name: Check KQL and Splunk queries are present and non-empty
+        run: |
+          set -euo pipefail
+          for f in kql/*.kql splunk/*.spl; do
+            test -s "$f" || { echo "empty or missing: $f"; exit 1; }
+            echo "ok  $f"
+          done
